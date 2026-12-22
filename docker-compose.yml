@@ -1,0 +1,29 @@
+services:
+  n8n:
+    image: n8nio/n8n:1.82.3
+    restart: unless-stopped
+    ports:
+      - "5678:5678"
+    environment:
+      - N8N_HOST=localhost
+      - N8N_PORT=5678
+      - N8N_PROTOCOL=http
+      - NODE_ENV=production
+      - WEBHOOK_URL=http://localhost:5678/
+      - GENERIC_TIMEZONE=UTC
+      - TZ=UTC
+      # Shared with Convex — set in a local .env next to this file (never commit secrets).
+      - LENDLOOP_HMAC_SECRET=${LENDLOOP_HMAC_SECRET}
+      - CONVEX_SITE_URL=${CONVEX_SITE_URL}
+      - LENDLOOP_NOTIFICATION_MODE=${LENDLOOP_NOTIFICATION_MODE:-mock}
+      - LENDLOOP_ALERT_WEBHOOK_URL=${LENDLOOP_ALERT_WEBHOOK_URL:-}
+    volumes:
+      - n8n_data:/home/node/.n8n
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:5678/healthz || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 5
+
+volumes:
+  n8n_data:

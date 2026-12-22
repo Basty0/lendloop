@@ -1,0 +1,93 @@
+{
+  "name": "LendLoop — Error handler",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "error-trigger",
+      "name": "Error Trigger",
+      "type": "n8n-nodes-base.errorTrigger",
+      "typeVersion": 1,
+      "position": [0, 0]
+    },
+    {
+      "parameters": {
+        "jsCode": "const err = $json;\nconst summary = {\n  at: new Date().toISOString(),\n  workflow: err.workflow?.name || err.workflow?.id || 'unknown',\n  executionId: err.execution?.id || null,\n  node: err.execution?.lastNodeExecuted || null,\n  message: err.execution?.error?.message || err.message || 'Unknown error',\n  stack: err.execution?.error?.stack || null,\n};\n\nconsole.error('[LendLoop n8n error]', JSON.stringify(summary, null, 2));\n\nreturn [{ json: summary }];"
+      },
+      "id": "log-error",
+      "name": "Log error clearly",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [260, 0]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "string": [
+            {
+              "value1": "={{$env.LENDLOOP_ALERT_WEBHOOK_URL}}",
+              "operation": "isNotEmpty"
+            }
+          ]
+        }
+      },
+      "id": "if-alert",
+      "name": "Alert webhook configured?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [520, 0]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{$env.LENDLOOP_ALERT_WEBHOOK_URL}}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{$json}}",
+        "options": {
+          "timeout": 10000
+        }
+      },
+      "id": "post-alert",
+      "name": "POST alert webhook",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [780, -80],
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 1000
+    },
+    {
+      "parameters": {
+        "jsCode": "return [{ json: { ...$json, alerted: false, note: 'No LENDLOOP_ALERT_WEBHOOK_URL set; error logged only.' } }];"
+      },
+      "id": "skip-alert",
+      "name": "Skip alert",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [780, 120]
+    }
+  ],
+  "connections": {
+    "Error Trigger": {
+      "main": [[{ "node": "Log error clearly", "type": "main", "index": 0 }]]
+    },
+    "Log error clearly": {
+      "main": [[{ "node": "Alert webhook configured?", "type": "main", "index": 0 }]]
+    },
+    "Alert webhook configured?": {
+      "main": [
+        [{ "node": "POST alert webhook", "type": "main", "index": 0 }],
+        [{ "node": "Skip alert", "type": "main", "index": 0 }]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "staticData": null,
+  "meta": {
+    "templateCredsSetupCompleted": true
+  },
+  "pinData": {},
+  "versionId": "1"
+}
