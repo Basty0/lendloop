@@ -1,0 +1,129 @@
+{
+  "name": "LendLoop — Request notification",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "lendloop-request-notification",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "webhook-trigger",
+      "name": "Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [0, 0],
+      "webhookId": "lendloop-request-notification"
+    },
+    {
+      "parameters": {
+        "jsCode": "const crypto = require('crypto');\n\nconst secret = $env.LENDLOOP_HMAC_SECRET;\nif (!secret) {\n  throw new Error('LENDLOOP_HMAC_SECRET is not set');\n}\n\nconst rawBody = typeof $json.body === 'string'\n  ? $json.body\n  : JSON.stringify($json.body ?? $json);\n\nconst headers = $json.headers || {};\nconst timestamp = headers['x-lendloop-timestamp'] || headers['X-LendLoop-Timestamp'];\nconst signature = headers['x-lendloop-signature'] || headers['X-LendLoop-Signature'];\n\nif (!timestamp || !signature) {\n  throw new Error('missing_headers');\n}\n\nconst ts = Number(timestamp);\nconst now = Date.now();\nif (!Number.isFinite(ts) || Math.abs(now - ts) > 5 * 60 * 1000) {\n  throw new Error('expired');\n}\n\nconst payload = `${timestamp}.${rawBody}`;\nconst expected = crypto.createHmac('sha256', secret).update(payload).digest('hex');\nconst a = Buffer.from(expected, 'utf8');\nconst b = Buffer.from(String(signature).toLowerCase(), 'utf8');\nif (a.length !== b.length || !crypto.timingSafeEqual(a, b)) {\n  throw new Error('invalid_signature');\n}\n\nconst body = typeof $json.body === 'string' ? JSON.parse($json.body) : ($json.body || $json);\nreturn [{ json: { verified: true, body, rawBody, timestamp } }];"
+      },
+      "id": "verify-hmac",
+      "name": "Verify HMAC",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [260, 0]
+    },
+    {
+      "parameters": {
+        "jsCode": "const mode = ($env.LENDLOOP_NOTIFICATION_MODE || 'mock').toLowerCase();\nconst body = $json.body;\nconst message = `LendLoop loan ${body.loanId} → ${body.status} (${body.toolName})`;\n\nconst log = {\n  mode,\n  message,\n  at: new Date().toISOString(),\n  loanId: body.loanId,\n  status: body.status,\n};\n\nreturn [{ json: { ...($json), notification: log } }];"
+      },
+      "id": "send-notification",
+      "name": "Notify (mock/webhook/email)",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [520, 0]
+    },
+    {
+      "parameters": {
+        "jsCode": "const crypto = require('crypto');\nconst secret = $env.LENDLOOP_HMAC_SECRET;\nconst site = $env.CONVEX_SITE_URL;\nif (!site) throw new Error('CONVEX_SITE_URL is not set');\n\nconst loanId = $json.body.loanId;\nconst status = $json.body.status;\nconst idempotencyKey = `notification:${loanId}:${status}:n8n-ack`;\nconst writeBack = {\n  loanId,\n  status: 'delivered',\n  message: $json.notification.message,\n  idempotencyKey,\n};\nconst rawBody = JSON.stringify(writeBack);\nconst timestamp = Date.now().toString();\nconst signature = crypto\n  .createHmac('sha256', secret)\n  .update(`${timestamp}.${rawBody}`)\n  .digest('hex');\n\nreturn [{\n  json: {\n    url: `${site.replace(/\\/$/, '')}/api/automation/notification-status`,\n    rawBody,\n    timestamp,\n    signature,\n    writeBack,\n  },\n}];"
+      },
+      "id": "prepare-ack",
+      "name": "Prepare Convex ack",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [780, 0]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{$json.url}}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            },
+            {
+              "name": "X-LendLoop-Timestamp",
+              "value": "={{$json.timestamp}}"
+            },
+            {
+              "name": "X-LendLoop-Signature",
+              "value": "={{$json.signature}}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{$json.writeBack}}",
+        "options": {
+          "timeout": 10000,
+          "batching": {
+            "batch": {}
+          }
+        }
+      },
+      "id": "post-ack",
+      "name": "POST notification-status",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1040, 0],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000,
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { ok: true } }}",
+        "options": {}
+      },
+      "id": "respond",
+      "name": "Respond OK",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [1300, 0]
+    }
+  ],
+  "connections": {
+    "Webhook": {
+      "main": [[{ "node": "Verify HMAC", "type": "main", "index": 0 }]]
+    },
+    "Verify HMAC": {
+      "main": [[{ "node": "Notify (mock/webhook/email)", "type": "main", "index": 0 }]]
+    },
+    "Notify (mock/webhook/email)": {
+      "main": [[{ "node": "Prepare Convex ack", "type": "main", "index": 0 }]]
+    },
+    "Prepare Convex ack": {
+      "main": [[{ "node": "POST notification-status", "type": "main", "index": 0 }]]
+    },
+    "POST notification-status": {
+      "main": [[{ "node": "Respond OK", "type": "main", "index": 0 }]]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "errorWorkflow": "lendloop-error-handler"
+  },
+  "staticData": null,
+  "meta": {
+    "templateCredsSetupCompleted": true
+  },
+  "pinData": {},
+  "versionId": "1"
+}

@@ -1,0 +1,80 @@
+@import "tailwindcss";
+
+:root {
+  --ll-bg: #f3efe6;
+  --ll-surface: #fffdf8;
+  --ll-ink: #1c2b24;
+  --ll-muted: #5c6b63;
+  --ll-accent: #0f6a56;
+  --ll-accent-soft: #d7ebe4;
+  --ll-line: #d7d0c3;
+  --ll-warn: #8a4b1f;
+  --font-display: "Fraunces", Georgia, serif;
+  --font-body: "Source Sans 3", "Segoe UI", sans-serif;
+}
+
+@theme inline {
+  --font-sans: var(--font-body);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  min-height: 100%;
+}
+
+body {
+  background:
+    radial-gradient(ellipse 80% 50% at 10% -10%, #c8e2d8 0%, transparent 55%),
+    radial-gradient(ellipse 60% 40% at 100% 0%, #e8dcc8 0%, transparent 50%),
+    linear-gradient(180deg, var(--ll-bg) 0%, #e9e2d4 100%);
+  color: var(--ll-ink);
+  font-family: var(--font-body);
+}
+
+@keyframes ll-fade {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes ll-rise {
+  from {
+    opacity: 0;
+    transform: translateY(18px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes ll-pan {
+  from {
+    transform: scale(1.06) translateY(0);
+  }
+  to {
+    transform: scale(1) translateY(-1%);
+  }
+}
+
+.ll-hero-media {
+  animation: ll-pan 18s ease-out forwards;
+}
+
+.ll-rise {
+  animation: ll-rise 0.8s ease-out both;
+}
+
+.ll-rise-delay {
+  animation: ll-rise 0.9s ease-out 0.15s both;
+}
